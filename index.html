@@ -1,0 +1,48 @@
+cat > ~/quest-share/viewer.html << 'EOF'
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;background:#111}</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {VRButton} from 'three/addons/webxr/VRButton.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const params = new URLSearchParams(location.search);
+const file = params.get('m') || 'model-quest.glb';
+const size = parseFloat(params.get('s') || '1');   // model size in meters
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x222222);
+scene.environment = new THREE.PMREMGenerator(renderer)
+  .fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.05, 100);
+camera.position.set(0, 1.4, 1.5);
+
+const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+loader.load(file, gltf => {
+  const m = gltf.scene;
+  const box = new THREE.Box3().setFromObject(m);
+  const c = box.getCenter(new THREE.Vector3());
+  const k = size / Math.max(...box.getSize(new THREE.Vector3()).toArray());
+  m.position.sub(c); 
+  const g = new THREE.Group();
+  g.add(m); g.scale.setScalar(k); g.position.set(0, 1.3, -1.0);
+  scene.add(g);
+  renderer.setAnimationLoop(() => { g.rotation.y += 0.003; renderer.render(scene, camera); });
+});
+</script>
+EOF
