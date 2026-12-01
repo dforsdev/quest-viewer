@@ -1,4 +1,3 @@
-cat > ~/quest-share/viewer.html << 'EOF'
 <!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:0;background:#111}</style>
@@ -31,6 +30,31 @@ scene.environment = new THREE.PMREMGenerator(renderer)
 const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.05, 100);
 camera.position.set(0, 1.4, 1.5);
 
+// Group that holds the model; this is what you grab
+const g = new THREE.Group();
+g.position.set(0, 1.3, -1.0);
+scene.add(g);
+
+// Controllers: trigger = grab. Both triggers = pinch-to-scale.
+const ctrls = [0, 1].map(i => { const c = renderer.xr.getController(i); scene.add(c); return c; });
+const held = [false, false];
+let startDist = 1, startScale = 1;
+const dist = () => ctrls[0].position.distanceTo(ctrls[1].position);
+
+ctrls.forEach((c, i) => {
+  c.addEventListener('selectstart', () => {
+    held[i] = true;
+    if (held[0] && held[1]) { scene.attach(g); startDist = dist(); startScale = g.scale.x; }
+    else c.attach(g);
+  });
+  c.addEventListener('selectend', () => {
+    held[i] = false;
+    scene.attach(g);
+    const j = 1 - i;
+    if (held[j]) ctrls[j].attach(g);
+  });
+});
+
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 loader.load(file, gltf => {
@@ -38,11 +62,14 @@ loader.load(file, gltf => {
   const box = new THREE.Box3().setFromObject(m);
   const c = box.getCenter(new THREE.Vector3());
   const k = size / Math.max(...box.getSize(new THREE.Vector3()).toArray());
-  m.position.sub(c); 
-  const g = new THREE.Group();
-  g.add(m); g.scale.setScalar(k); g.position.set(0, 1.3, -1.0);
-  scene.add(g);
-  renderer.setAnimationLoop(() => { g.rotation.y += 0.003; renderer.render(scene, camera); });
+  m.position.sub(c);
+  const inner = new THREE.Group();
+  inner.add(m); inner.scale.setScalar(k);
+  g.add(inner);
+});
+
+renderer.setAnimationLoop(() => {
+  if (held[0] && held[1]) g.scale.setScalar(startScale * dist() / startDist);
+  renderer.render(scene, camera);
 });
 </script>
-EOF
